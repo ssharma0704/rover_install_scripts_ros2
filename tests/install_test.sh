@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs a Rover Pro with setup_rover.sh in a clean ROS 2 container, the way a user would,
-# and checks the result. Run by CI (.github/workflows/ci.yml) in ros:humble-ros-base and
-# ros:jazzy-ros-base; to run it by hand (throwaway container, from the repository root):
+# and checks the result. Run by CI (.github/workflows/ci.yml) in ros:humble-ros-base,
+# ros:jazzy-ros-base and ros:lyrical-ros-base; to run it by hand (throwaway container, from the repository root):
 #
 #   docker run --rm -v "$PWD":/src:ro ros:jazzy-ros-base bash /src/tests/install_test.sh
 #
@@ -22,6 +22,7 @@
 #      without ros2-apt-source
 #   7. tools/uninstall.sh purges the leftover config of what it removes, and of nothing else
 #   8. a second run keeps the user's edits, pad map and domain; CAN and apt source detection
+#   9. Lyrical only: the IMU and lidar drivers build, and a driver without the new package layout is refused
 # Not covered (needs real hardware or systemd): CAN, RealSense, services, the gamepad itself.
 
 # no set -u: ROS setup.bash reads unset variables
@@ -47,7 +48,11 @@ echo "::endgroup::"
 
 OPTS=(--robot pro -y --no-realsense --no-can --no-jetpack)
 WS="$HOME/rover_workspace"
-TELEOP="$WS/install/roverrobotics_driver/share/roverrobotics_driver/launch/pro_teleop.launch.py"
+# where this branch of the driver keeps its launch files, configs and models
+# shellcheck source=lib/workspace.sh
+source lib/workspace.sh
+set_driver_layout "$ROS_DISTRO"
+TELEOP="$WS/install/$BRINGUP_PKG/share/$BRINGUP_PKG/launch/pro_teleop.launch.py"
 pad() { grep -ho "ps[45]_controller.launch.py" "$TELEOP" 2>/dev/null | head -1; }
 builds() { grep -c "Building the workspace" "$1"; }
 
@@ -71,11 +76,21 @@ check_not "no 0777 udev rule" grep -q 'MODE:="0777"' /etc/udev/rules.d/55-roverr
 source "/opt/ros/$ROS_DISTRO/setup.bash"
 # shellcheck source=/dev/null
 check "workspace install/setup.bash sources" source "$WS/install/setup.bash"
-for p in roverrobotics_driver roverrobotics_description roverrobotics_input_manager; do
+packages=(roverrobotics_driver roverrobotics_description roverrobotics_input_manager)
+nav_launches=("roverrobotics_driver navigation_launch.py")
+if [ "$ROS_DISTRO" = lyrical ]; then
+    packages+=(roverrobotics roverrobotics_bringup roverrobotics_navigation)
+    nav_launches=("roverrobotics_navigation navigation.launch.py" "roverrobotics_navigation slam.launch.py")
+fi
+for p in "${packages[@]}"; do
     check "package $p built" ros2 pkg prefix "$p"
 done
-for lf in pro.launch.py pro_teleop.launch.py navigation_launch.py; do
-    check "$lf loads" timeout 60 ros2 launch roverrobotics_driver "$lf" --show-args
+for lf in pro.launch.py pro_teleop.launch.py; do
+    check "$lf loads" timeout 60 ros2 launch "$BRINGUP_PKG" "$lf" --show-args
+done
+for lf in "${nav_launches[@]}"; do
+    # shellcheck disable=SC2086  # package and launch file
+    check "${lf#* } loads" timeout 60 ros2 launch $lf --show-args
 done
 
 # --- 2. re-run with another pad ------------------------------------------------------
@@ -98,17 +113,17 @@ check "unchanged re-run exits 0 (got $rc)" [ "$rc" -eq 0 ]
 check "unchanged re-run does not rebuild" [ "$(builds /tmp/run3.log)" -eq 0 ]
 
 # --- 4. every other robot ----------------------------------------------------------------
-SHARE_DRV="$WS/install/roverrobotics_driver/share/roverrobotics_driver"
+SHARE_BRINGUP="$WS/install/$BRINGUP_PKG/share/$BRINGUP_PKG"
 SHARE_DESC="$WS/install/roverrobotics_description/share/roverrobotics_description"
 
 # installed <robot>.launch.py -> its config and URDF exist, and the URDF builds
 check_robot_files() {
     local robot="$1" lf cfg urdf
-    lf="$SHARE_DRV/launch/$robot.launch.py"
+    lf="$SHARE_BRINGUP/launch/$robot.launch.py"
     cfg=$(grep -oE "'[a-z0-9_]+_config\.yaml'" "$lf" | head -1 | tr -d "'")
-    urdf=$(grep -oE "urdf/[a-z0-9_]+\.urdf" "$lf" | head -1)
+    urdf=$(grep -oE "urdf/[a-z0-9_/]+\.urdf" "$lf" | head -1)
     check "$robot: launch file names a config ($cfg)" [ -n "$cfg" ]
-    check "$robot: config $cfg is installed" [ -f "$SHARE_DRV/config/$cfg" ]
+    check "$robot: config $cfg is installed" [ -f "$SHARE_BRINGUP/${ROBOT_CONFIG_DIR#*/}/$cfg" ]
     check "$robot: URDF $urdf is installed" [ -f "$SHARE_DESC/${urdf:-none}" ]
     check "$robot: URDF $urdf builds (xacro)" xacro "$SHARE_DESC/$urdf"
 }
@@ -127,27 +142,27 @@ robot_run() {   # robot_run <name> <setup_rover.sh options...>
     check_not "$name: no errors reported" grep -q "WITH ERRORS" "$log"
     # shellcheck source=/dev/null
     source "$WS/install/setup.bash"
-    check "$name: $robot.launch.py loads" timeout 60 ros2 launch roverrobotics_driver "$robot.launch.py" --show-args
+    check "$name: $robot.launch.py loads" timeout 60 ros2 launch "$BRINGUP_PKG" "$robot.launch.py" --show-args
     check "$name: ${robot}_teleop.launch.py loads" \
-        timeout 60 ros2 launch roverrobotics_driver "${robot}_teleop.launch.py" --show-args
+        timeout 60 ros2 launch "$BRINGUP_PKG" "${robot}_teleop.launch.py" --show-args
     check_robot_files "$robot"
     check "$name: the boot service starts this robot" grep -q " ${robot}_teleop.launch.py" /usr/sbin/roverrobotics
 }
 
 OPTS_COMMON=(-y --no-realsense --no-can --no-jetpack)
 # a boot service from an earlier run
-echo "exec ros2 launch roverrobotics_driver pro_teleop.launch.py" > /usr/sbin/roverrobotics
+echo "exec ros2 launch $BRINGUP_PKG pro_teleop.launch.py" > /usr/sbin/roverrobotics
 for robot in zero mini miti mega; do
     robot_run "$robot" -r "$robot"
 done
 for wheel in 13 15; do
     robot_run "max_wheel$wheel" -r max -w "$wheel"
     check "max -w $wheel: max.launch.py uses max_${wheel}0_config.yaml" \
-        grep -q "'max_${wheel}0_config.yaml'" "$SHARE_DRV/launch/max.launch.py"
+        grep -q "'max_${wheel}0_config.yaml'" "$SHARE_BRINGUP/launch/max.launch.py"
     check "max -w $wheel: max.launch.py uses max_${wheel}0.urdf" \
-        grep -q "urdf/max_${wheel}0.urdf" "$SHARE_DRV/launch/max.launch.py"
+        grep -q "$MAX_URDF_DIR/max_${wheel}0.urdf" "$SHARE_BRINGUP/launch/max.launch.py"
     check "max -w $wheel: max_teleop.launch.py uses max_${wheel}0_config.yaml" \
-        grep -q "'max_${wheel}0_config.yaml'" "$SHARE_DRV/launch/max_teleop.launch.py"
+        grep -q "'max_${wheel}0_config.yaml'" "$SHARE_BRINGUP/launch/max_teleop.launch.py"
     check_not "max -w $wheel: patch found the paths it rewrites (no 'hand-edited' warning)" \
         grep -q "hand-edited" "/tmp/robot_max_wheel$wheel.log"
 done
@@ -233,7 +248,7 @@ timeout 10 ./tools/uninstall.sh < /dev/null > /tmp/uninstall_eof.log 2>&1; rc=$?
 check "uninstall without input stops (exit $rc)" [ "$rc" -eq 1 ]
 
 # --- 8. what a second run must not lose --------------------------------------------------------------
-fn() { bash -c 'BASEDIR=$1; INSTALL_LOG=/dev/null; cd "$1"; for f in lib/*.sh; do source "$f"; done; eval "$2"' _ "$WORK" "$1"; }
+fn() { bash -c 'BASEDIR=$1; INSTALL_LOG=/dev/null; cd "$1"; for f in lib/*.sh; do source "$f"; done; set_driver_layout "$3"; eval "$2"' _ "$WORK" "$1" "$ROS_DISTRO"; }
 T=$(mktemp -d)
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 # an update that clashes in one file and deletes another keeps the edits in the third
@@ -248,7 +263,7 @@ check "driver update takes upstream's version of a clashing file" grep -q "a: up
 check_not "driver update removes a file upstream deleted" [ -e "$T/clone/d/config/gone.yaml" ]
 check "driver update reports the settings it did not keep" grep -q "changes to d/config/clash.yaml were not kept" <<<"$out"
 # pad maps: edits survive, and --no-jp6 goes back to upstream's file
-C=$T/ws/src/r/roverrobotics_driver/config; mkdir -p "$C"
+C=$T/ws/src/r/$PAD_CONFIG_DIR; mkdir -p "$C"
 echo stock > "$C/ps5_controller_config.yaml"; echo jp6 > "$C/ps5_controller_config_jp6.yaml"
 git init -q "$T/ws/src/r"; git -C "$T/ws/src/r" add . && git -C "$T/ws/src/r" commit -qm 1
 pads="ROVER_ROS2_DIR=$T/ws/src/r; JP6_BACKUP_DIR=$T/ws/b"
@@ -266,7 +281,7 @@ check "a chosen map that cannot be applied is an error" \
 check_not "a map that fits the choice is not" \
     grep -q "gamepad map was not changed" <<<"$(fn "$pads; pad_map_saved=true; apply_jp6_configs; printf \"%b\" \"\$INSTALL_ERRORS\"")"
 # the installer's own device_port edit must not cost the user's gains when upstream changes the line next to it
-git init -q -b main "$T/drv"; M=roverrobotics_driver/config/miti_config.yaml; mkdir -p "$T/drv/${M%/*}"
+git init -q -b main "$T/drv"; M=$ROBOT_CONFIG_DIR/miti_config.yaml; mkdir -p "$T/drv/${M%/*}"
 printf 'baud: 1\ndevice_port: "can0"\na: 1\nb: 1\nc: 1\nd: 1\ngain: 1\n' > "$T/drv/$M"
 git -C "$T/drv" add . && git -C "$T/drv" commit -qm 1 && git clone -q "$T/drv" "$T/drvc"
 sed -i 's/baud: 1/baud: 2/' "$T/drv/$M"; git -C "$T/drv" commit -qam 2
@@ -321,6 +336,27 @@ rm "$S"; echo 'deb [signed-by=/k] http://packages.ros.org/ros2/ubuntu noble main
 ./tools/ros2_installation.sh -d "$ROS_DISTRO" -p full -y >/dev/null 2>&1; rc=$?
 check "an invalid -p stops ros2_installation.sh (exit $rc)" [ "$rc" -eq 1 ]
 rm -rf "$T"
+
+# on Lyrical the IMU and lidar drivers only work with the installer's changes to their source
+if [ "$ROS_DISTRO" = lyrical ]; then
+    ./setup_rover.sh "${OPTS[@]}" --with-imu --with-lidar > /tmp/sensors.log 2>&1; rc=$?
+    check "install with the IMU and lidar exits 0 (got $rc)" [ "$rc" -eq 0 ]
+    # shellcheck source=/dev/null
+    source "$WS/install/setup.bash"
+    check "rplidar_ros built" [ -x "$WS/install/rplidar_ros/lib/rplidar_ros/rplidar_node" ]
+    check "bno055 built" ros2 pkg prefix bno055
+    check_not "bno055 calls no logger function that Lyrical removed" \
+        grep -rqE --include='*.py' 'get_logger\(\)\.warn\(' "$WS/install/bno055"
+fi
+
+# a lyrical driver from before the package split stops the install before anything is patched
+if [ "$ROS_DISTRO" = lyrical ]; then
+    mv "$WS/src/roverrobotics_ros2/$BRINGUP_PKG" /tmp/bringup
+    ./setup_rover.sh "${OPTS[@]}" > /tmp/old_driver.log 2>&1; rc=$?
+    check "a driver without $BRINGUP_PKG stops the install (exit $rc)" [ "$rc" -eq 1 ]
+    check "and says why" grep -q "has no $BRINGUP_PKG package" /tmp/old_driver.log
+    mv /tmp/bringup "$WS/src/roverrobotics_ros2/$BRINGUP_PKG"
+fi
 
 for robot in mini_2wd miti_65; do
     timeout 10 ./setup_rover.sh -y -r "$robot" --no-can > /tmp/gone.log 2>&1; rc=$?

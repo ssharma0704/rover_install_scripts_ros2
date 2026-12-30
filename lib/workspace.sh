@@ -2,11 +2,31 @@
 # lib/workspace.sh: The rover workspace: apt packages, rosdep, and the per-robot patches applied before colcon build.
 # Sourced by setup_rover.sh; uses its settings and the helpers in lib/common.sh.
 
+# Where the driver repository keeps what the installer patches and starts. The lyrical branch splits
+# roverrobotics_driver: launch files and robot configs are in roverrobotics_bringup, the button
+# maps in roverrobotics_input_manager, and the robot models are grouped by family.
+# Usage: set_driver_layout <ROS 2 distro>
+set_driver_layout() {
+    if [ "$1" = lyrical ]; then
+        BRINGUP_PKG=roverrobotics_bringup
+        ROBOT_CONFIG_DIR=roverrobotics_bringup/config/robots
+        PAD_CONFIG_DIR=roverrobotics_input_manager/config
+        MAX_URDF_DIR=urdf/max
+        PATCHED_DIRS=(roverrobotics_bringup roverrobotics_input_manager roverrobotics_description)
+    else
+        BRINGUP_PKG=roverrobotics_driver
+        ROBOT_CONFIG_DIR=roverrobotics_driver/config
+        PAD_CONFIG_DIR=roverrobotics_driver/config
+        MAX_URDF_DIR=urdf
+        PATCHED_DIRS=(roverrobotics_driver/launch roverrobotics_driver/config roverrobotics_description)
+    fi
+}
+
 # Configs ship device_port: "can0"; follow the udev rename. Local edit --
 # clone_or_update shelves it across a pull and puts it back.
 # With arguments: only those config files.
 patch_device_port() {
-    local cfgdir="$ROVER_ROS2_DIR/roverrobotics_driver/config"
+    local cfgdir="$ROVER_ROS2_DIR/$ROBOT_CONFIG_DIR"
     local patched=0 files=("$@")
 
     [ -d "$cfgdir" ] || return 0
@@ -38,10 +58,10 @@ driver_configs_unpatch() {
     local f
     unpatched_configs=()
     [ -d "$ROVER_ROS2_DIR/.git" ] || return 0
-    for f in "$ROVER_ROS2_DIR"/roverrobotics_driver/config/*_config.yaml; do
+    for f in "$ROVER_ROS2_DIR/$ROBOT_CONFIG_DIR"/*_config.yaml; do
         grep -qs "device_port: *\"$CAN_IFACE\"" "$f" || continue
         # upstream's own "rovercan" is not the installer's edit
-        git -C "$ROVER_ROS2_DIR" show "HEAD:roverrobotics_driver/config/${f##*/}" 2>/dev/null |
+        git -C "$ROVER_ROS2_DIR" show "HEAD:$ROBOT_CONFIG_DIR/${f##*/}" 2>/dev/null |
             grep 'device_port: *"can0"' >/dev/null || continue
         unpatched_configs+=("${f##*/}")
         sed -i "/device_port:/ s|\"$CAN_IFACE\"|\"can0\"|g" "$f"
@@ -54,9 +74,9 @@ driver_configs_unpatch() {
 # Upstream hardcodes max_150 for both URDF and config. Matching max_<digits>
 # keeps re-runs idempotent; _neo (different chassis) is left alone.
 patch_max_launch() {
-    local lf="$ROVER_ROS2_DIR/roverrobotics_driver/launch/max.launch.py"
-    local cfgdir="$ROVER_ROS2_DIR/roverrobotics_driver/config"
-    local urdfdir="$ROVER_ROS2_DIR/roverrobotics_description/urdf"
+    local lf="$ROVER_ROS2_DIR/$BRINGUP_PKG/launch/max.launch.py"
+    local cfgdir="$ROVER_ROS2_DIR/$ROBOT_CONFIG_DIR"
+    local urdfdir="$ROVER_ROS2_DIR/roverrobotics_description/$MAX_URDF_DIR"
 
     [ -f "$lf" ] || { print_yellow "  max.launch.py not found, skipping"; return; }
 
@@ -69,8 +89,8 @@ patch_max_launch() {
         return
     fi
 
-    if grep -q "urdf/max_[0-9]\+\.urdf" "$lf"; then
-        sed -i "s|urdf/max_[0-9]\+\.urdf|urdf/${max_variant}.urdf|" "$lf"
+    if grep -q "$MAX_URDF_DIR/max_[0-9]\+\.urdf" "$lf"; then
+        sed -i "s|$MAX_URDF_DIR/max_[0-9]\+\.urdf|$MAX_URDF_DIR/${max_variant}.urdf|" "$lf"
         print_green "  URDF   -> ${max_variant}.urdf"
     else
         print_yellow "  max.launch.py URDF path was hand-edited; left as-is"
@@ -84,7 +104,7 @@ patch_max_launch() {
     fi
 
     # max_teleop.launch.py reads the controller limits from the same config; older trees do not
-    local tf="$ROVER_ROS2_DIR/roverrobotics_driver/launch/max_teleop.launch.py"
+    local tf="$ROVER_ROS2_DIR/$BRINGUP_PKG/launch/max_teleop.launch.py"
     if [ -f "$tf" ] && grep -q "'max_[0-9]\+_config\.yaml'" "$tf"; then
         sed -i "s|'max_[0-9]\+_config\.yaml'|'${max_variant}_config.yaml'|" "$tf"
         print_green "  Teleop -> ${max_variant}_config.yaml (controller limits)"
@@ -93,7 +113,7 @@ patch_max_launch() {
 
 # All teleop launches, not just this robot's, so the choice holds either way
 patch_teleop_gamepad() {
-    local lfdir="$ROVER_ROS2_DIR/roverrobotics_driver/launch"
+    local lfdir="$ROVER_ROS2_DIR/$BRINGUP_PKG/launch"
     local other patched=0
 
     [ -d "$lfdir" ] || { print_yellow "  launch directory not found, skipping"; return; }
@@ -120,8 +140,8 @@ patch_teleop_gamepad() {
 pad_config_is() {
     local hash
     git -C "$ROVER_ROS2_DIR" rev-parse -q --git-dir >/dev/null 2>&1 || return 0
-    hash=$(git -C "$ROVER_ROS2_DIR" hash-object "roverrobotics_driver/config/$1") || return 0
-    git -C "$ROVER_ROS2_DIR" rev-list --objects --all -- "roverrobotics_driver/config/$2" | grep -q "^$hash"
+    hash=$(git -C "$ROVER_ROS2_DIR" hash-object "$PAD_CONFIG_DIR/$1") || return 0
+    git -C "$ROVER_ROS2_DIR" rev-list --objects --all -- "$PAD_CONFIG_DIR/$2" | grep -q "^$hash"
 }
 
 # $1 has the user's own changes. Say so, and make it an install error when the user chose a map ($2)
@@ -136,13 +156,13 @@ keep_edited_pad_config() {
     fi
     print_red "  ${1##*/} has your own changes and NOT the gamepad map you chose"
     print_red "  The emergency stop can be on another button. Copy your changes, then run:"
-    print_red "    git -C $ROVER_ROS2_DIR checkout HEAD -- roverrobotics_driver/config/${1##*/}"
+    print_red "    git -C $ROVER_ROS2_DIR checkout HEAD -- $PAD_CONFIG_DIR/${1##*/}"
     print_red "  and this installer again."
     INSTALL_ERRORS="${INSTALL_ERRORS}  - ${1##*/}: the gamepad map was not changed, because the file has your own changes\n"
 }
 
 apply_jp6_configs() {
-    local cfgdir="$ROVER_ROS2_DIR/roverrobotics_driver/config"
+    local cfgdir="$ROVER_ROS2_DIR/$PAD_CONFIG_DIR"
 
     [ -d "$cfgdir" ] || { print_yellow "  Config directory not found, skipping gamepad map"; return; }
     mkdir -p "$JP6_BACKUP_DIR"
@@ -157,7 +177,7 @@ apply_jp6_configs() {
             continue
         fi
         if [ -f "$dst" ] && ! pad_config_is "${dst##*/}" "${dst##*/}" && ! pad_config_is "${dst##*/}" "${src##*/}"; then
-            git -C "$ROVER_ROS2_DIR" show "HEAD:roverrobotics_driver/config/${dst##*/}" > "$JP6_BACKUP_DIR/stock.tmp" 2>/dev/null
+            git -C "$ROVER_ROS2_DIR" show "HEAD:$PAD_CONFIG_DIR/${dst##*/}" > "$JP6_BACKUP_DIR/stock.tmp" 2>/dev/null
             keep_edited_pad_config "$dst" "$src" "$JP6_BACKUP_DIR/stock.tmp"
             rm -f "$JP6_BACKUP_DIR/stock.tmp"
             continue
@@ -171,7 +191,7 @@ apply_jp6_configs() {
 
 # Undo apply_jp6_configs: only a file that holds the JetPack 6 map is changed back
 restore_stock_configs() {
-    local cfg=roverrobotics_driver/config restored=0 name bak
+    local cfg="$PAD_CONFIG_DIR" restored=0 name bak
 
     for pad in ps4 ps5; do
         name="${pad}_controller_config.yaml"
@@ -245,9 +265,34 @@ install_ros_packages() {
     fi
 }
 
+# ROS 2 Lyrical removed ament_target_dependencies(), which rplidar_ros still calls, and one package
+# that does not build stops colcon for the others. target_link_libraries() does the same job.
+patch_rplidar_cmake() {
+    local cm="$WORKSPACE_DIR/src/rplidar_ros/CMakeLists.txt"
+    [ "$ROS_DISTRO" = lyrical ] && grep -qs '^ament_target_dependencies(' "$cm" || return 0
+    # shellcheck disable=SC2016  # ${..._TARGETS} is for CMake
+    sed -i '/^ament_target_dependencies(/,/^)/ {
+        s/^ament_target_dependencies(\([a-z_]*\)/target_link_libraries(\1 PUBLIC/
+        s/^  rclcpp$/  rclcpp::rclcpp/
+        s/^  \(std_srvs\|sensor_msgs\)$/  ${\1_TARGETS}/
+    }' "$cm"
+    print_green "  rplidar_ros: CMakeLists.txt adapted to ROS 2 Lyrical"
+}
+
+# ROS 2 Lyrical removed the logger's warn(); bno055 calls it when the IMU is slow to answer, and
+# would exit there instead of trying again.
+patch_bno055_logger() {
+    local dir="$WORKSPACE_DIR/src/bno055" files
+    [ "$ROS_DISTRO" = lyrical ] || return 0
+    files=$(grep -rlE --include='*.py' '(logger|get_logger\(\))\.warn\(' "$dir" 2>/dev/null) || return 0
+    xargs -d '\n' sed -i -E 's/((logger|get_logger\(\))\.warn)\(/\1ing(/g' <<< "$files"
+    print_green "  bno055: logger calls adapted to ROS 2 Lyrical"
+}
+
 # Must run before colcon build: launch files and configs are copied into
 # install/ at build time. Runs even when the repo was not re-cloned.
 driver_tree_sum() {
-    find "$ROVER_ROS2_DIR/roverrobotics_driver/launch" "$ROVER_ROS2_DIR/roverrobotics_driver/config" \
-         "$ROVER_ROS2_DIR/roverrobotics_description" -type f -print0 2>/dev/null | sort -z | xargs -0 md5sum 2>/dev/null | md5sum
+    local d dirs=()
+    for d in "${PATCHED_DIRS[@]}"; do dirs+=("$ROVER_ROS2_DIR/$d"); done
+    find "${dirs[@]}" -type f -print0 2>/dev/null | sort -z | xargs -0 md5sum 2>/dev/null | md5sum
 }

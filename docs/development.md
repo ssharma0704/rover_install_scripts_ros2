@@ -20,7 +20,7 @@ To change one part of the install, edit its file in `lib/`; `setup_rover.sh` onl
 ## Testing changes
 
 Every pull request runs ShellCheck on the scripts, then installs a Rover Pro unattended in
-clean ROS 2 Humble and Jazzy containers and checks the result (`tests/install_test.sh`): the
+clean ROS 2 Humble, Jazzy and Lyrical containers and checks the result (`tests/install_test.sh`): the
 build, the udev rules and `dialout`, the launch files, a re-run with another gamepad, and a
 re-run that changes nothing. It then re-runs the installer for every other robot (Zero, Mini,
 Miti, Mega, and the MAX with 13 and 15 inch wheels) and checks that each
@@ -29,6 +29,11 @@ robot's launch files load and point at a config and a URDF that exist and build.
 ```bash
 docker run --rm -v "$PWD":/src:ro ros:jazzy-ros-base bash /src/tests/install_test.sh
 ```
+
+Use `ros:humble-ros-base` or `ros:lyrical-ros-base` for the others.
+
+The lyrical branch of the driver keeps its files in other places. `set_driver_layout` in
+`lib/workspace.sh` holds the paths of both layouts; use its variables instead of writing a path.
 
 CAN, the RealSense camera, the services and the gamepad itself need real hardware, so test
 changes to those on a robot.

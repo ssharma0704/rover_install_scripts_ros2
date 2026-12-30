@@ -17,4 +17,4 @@ source "$ROS_SETUP"
 source "$WS_SETUP"
 
 # exec so systemd supervises ros2 launch, not a wrapper shell
-exec ros2 launch roverrobotics_driver @robot_type@_teleop.launch.py
+exec ros2 launch @BRINGUP_PKG@ @robot_type@_teleop.launch.py

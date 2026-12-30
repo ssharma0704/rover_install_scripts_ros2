@@ -13,7 +13,7 @@ install_gps_driver() {
 
 create_gps_service() {
     # shellcheck disable=SC2034  # read by the template through render_template
-    local accessories="$WORKSPACE_DIR/install/roverrobotics_driver/share/roverrobotics_driver/config/accessories.yaml"
+    local accessories="$WORKSPACE_DIR/install/$BRINGUP_PKG/share/$BRINGUP_PKG/config/accessories.yaml"
 
     # ExecCondition: exit 0 runs the GPS, 1 skips the service without a failure or a restart
     render_template usr/local/sbin/rover-gps-active | sudo tee /usr/local/sbin/rover-gps-active >/dev/null

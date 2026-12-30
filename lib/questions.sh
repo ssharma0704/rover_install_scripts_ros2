@@ -195,7 +195,7 @@ select_max_variant() {
     fi
 }
 
-# Upstream's *_teleop.launch.py files include ps5_controller.launch.py (humble and jazzy); patch_teleop_gamepad
+# Upstream's *_teleop.launch.py files include ps5_controller.launch.py (every branch); patch_teleop_gamepad
 # switches them when the robot uses a PS4 pad
 select_gamepad() {
     if [ -n "$ARG_GAMEPAD" ]; then
@@ -209,7 +209,7 @@ select_gamepad() {
     if [ "$ASSUME_YES" = true ]; then
         # -y without -g keeps the installed choice; ps5 is upstream's default
         gamepad="ps5"
-        grep -qs "/ps4_controller.launch.py" "$ROVER_ROS2_DIR/roverrobotics_driver/launch/${device_type}_teleop.launch.py" && gamepad="ps4"
+        grep -qs "/ps4_controller.launch.py" "$ROVER_ROS2_DIR/$BRINGUP_PKG/launch/${device_type}_teleop.launch.py" && gamepad="ps4"
         return
     fi
 
@@ -273,7 +273,7 @@ select_components() {
                 "REALSENSE"  "Intel RealSense SDK + ROS wrapper (~45 min on Jetson)" OFF
                 "RS_SERVICE" "Start the camera at boot, with USB reset and watchdog" OFF
                 "LIDAR"      "RPLIDAR S2 driver" OFF)
-        [ "$ROS_DISTRO" = jazzy ] && \
+        [ "$ROS_DISTRO" != humble ] && \
             items+=("GPS" "u-blox GPS driver + service; switch on in accessories.yaml" OFF)
         items+=("UDEV"       "Udev rules for sensors and serial rovers" ON)
         local choices
@@ -301,7 +301,7 @@ select_components() {
         local rmw_items=(
             "CYCLONE"  "Cyclone DDS; robot keeps working when it loses the network" OFF
             "FASTDDS"  "Fast DDS, the ROS 2 default" OFF)
-        [ "$ROS_DISTRO" = jazzy ] && \
+        [ "$ROS_DISTRO" != humble ] && \
             rmw_items+=("ZENOH" "Zenoh; EXPERIMENTAL, adds a router service" OFF)
         local i
         for ((i=0; i<${#rmw_items[@]}; i+=3)); do
@@ -330,20 +330,20 @@ select_components() {
         [ "$install_realsense_opt" = true ] && \
             ask_yes_no "Start the camera at boot, with USB reset and a frame watchdog?" yes install_rs_service
         ask_yes_no "Install the RPLIDAR S2 driver?" no install_s2
-        [ "$ROS_DISTRO" = jazzy ] && \
+        [ "$ROS_DISTRO" != humble ] && \
             ask_yes_no "Install the u-blox GPS driver and service? It stays off until you set\nactive: true under ublox_gps_node in accessories.yaml." no install_gps
         ask_yes_no "Install the udev rules?" yes install_udev
         local rmw_answer rmw_prompt
         rmw_prompt="Which ROS 2 middleware? cyclone, fastdds"
-        [ "$ROS_DISTRO" = jazzy ] && rmw_prompt="$rmw_prompt or zenoh (experimental)"
+        [ "$ROS_DISTRO" != humble ] && rmw_prompt="$rmw_prompt or zenoh (experimental)"
         while :; do
             printf '%s [%s]: ' "$rmw_prompt" "$rmw_choice"
             read -r rmw_answer || rmw_answer=""
             [ -z "$rmw_answer" ] && break
             case "$rmw_answer" in
                 cyclone|fastdds) rmw_choice="$rmw_answer"; break ;;
-                zenoh) if [ "$ROS_DISTRO" = jazzy ]; then rmw_choice=zenoh; break
-                       else echo "Zenoh is offered on Jazzy only."; fi ;;
+                zenoh) if [ "$ROS_DISTRO" != humble ]; then rmw_choice=zenoh; break
+                       else echo "Zenoh is offered on Jazzy and Lyrical only."; fi ;;
                 *) echo "Please answer cyclone, fastdds or zenoh." ;;
             esac
         done
@@ -360,15 +360,15 @@ select_components() {
     [ -n "$ARG_RMW" ]        && rmw_choice="$ARG_RMW"
     [ -n "$ARG_GPS" ]        && install_gps="$ARG_GPS"
 
-    if [ "$install_gps" = true ] && [ "$ROS_DISTRO" != jazzy ]; then
-        print_yellow "GPS support is available on the Jazzy branch only; skipping it on $ROS_DISTRO."
+    if [ "$install_gps" = true ] && [ "$ROS_DISTRO" = humble ]; then
+        print_yellow "GPS support is available on Jazzy and Lyrical only; skipping it on $ROS_DISTRO."
         install_gps=false
     fi
 
     # upstream ships Humble binaries but says it does not test them, and a Humble node
     # and a Jazzy node discover each other and then drop every message between them
-    if [ "$rmw_choice" = zenoh ] && [ "$ROS_DISTRO" != jazzy ]; then
-        print_yellow "Zenoh is offered on the Jazzy branch only; using Cyclone DDS on $ROS_DISTRO."
+    if [ "$rmw_choice" = zenoh ] && [ "$ROS_DISTRO" = humble ]; then
+        print_yellow "Zenoh is offered on Jazzy and Lyrical only; using Cyclone DDS on $ROS_DISTRO."
         rmw_choice=cyclone
     fi
 

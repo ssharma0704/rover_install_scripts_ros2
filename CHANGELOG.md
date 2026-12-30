@@ -4,6 +4,17 @@ Notable changes to the Rover Robotics ROS 2 install scripts. Dates are when the 
 `main`. Versions follow [Semantic Versioning](https://semver.org): a new major version means a
 command or option you use may have changed.
 
+## [Unreleased]
+
+### Added
+- **ROS 2 Lyrical on Ubuntu 26.04 (under development, not tested on a robot yet).** `setup_rover.sh` and
+  `tools/ros2_installation.sh` install it, with the driver from the `lyrical` branch of
+  [shashank-roverrobotics_ros2](https://github.com/ssharma0704/shashank-roverrobotics_ros2/tree/lyrical) and its
+  new package layout. See [ROS 2 Lyrical](docs/install_options.md#ros-2-lyrical-under-development).
+  Humble and Jazzy installs are unchanged.
+- On Lyrical the installer adapts the BNO055 and RPLIDAR drivers, which use functions Lyrical removed.
+- CI runs the install test on Lyrical too.
+
 ## [1.0.2] - 2026-12-08
 
 ### Fixed

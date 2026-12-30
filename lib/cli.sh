@@ -16,8 +16,9 @@ Options:
   -w, --max-wheel IN   MAX wheel size in inches: 13 | 15
                        (MAX only; selects the config and URDF)
   -g, --gamepad PAD    ps4 | ps5. Which controller the teleop launch uses.
-  -d, --distro NAME    ROS 2 distro (humble, jazzy). Default: the one installed,
-                       or the one matching Ubuntu (22.04 humble, 24.04 jazzy)
+  -d, --distro NAME    ROS 2 distro (humble, jazzy, lyrical). Default: the one installed,
+                       or the one matching Ubuntu (22.04 humble, 24.04 jazzy,
+                       26.04 lyrical; lyrical is under development)
       --install-ros    If that ROS 2 is missing, install it without asking
                        (runs tools/ros2_installation.sh)
       --with-service   Start the driver at boot (roverrobotics.service)
@@ -40,14 +41,14 @@ Options:
                        goes over loopback, WiFi/Ethernet are optional
       --with-cyclone   Same as --rmw cyclone
       --no-cyclone     Same as --rmw fastdds (also --with-fastdds)
-      --with-zenoh     Same as --rmw zenoh. EXPERIMENTAL and Jazzy only: it adds a
+      --with-zenoh     Same as --rmw zenoh. EXPERIMENTAL and not on Humble: it adds a
                        rover-zenohd.service that every ROS node needs for discovery,
                        and a Humble computer cannot exchange messages with it
       --domain-id N    ROS_DOMAIN_ID (0-101) for this computer: ~/.bashrc,
                        /etc/environment and every service. Default: keep the
                        one already in ~/.bashrc
       --with-gps       u-blox GPS (ZED-F9P) driver and rover-ublox.service with
-                       a data watchdog (Jazzy only). Switched on or off with
+                       a data watchdog (Jazzy and Lyrical). Switched on or off with
                        'active' under ublox_gps_node in accessories.yaml
       --with-jetpack   Jetson + RealSense: install JetPack and CUDA first if
                        CUDA is missing, so the camera SDK builds with CUDA
