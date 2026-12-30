@@ -14,6 +14,7 @@
 # ROS_DISTRO will be set dynamically based on Ubuntu version
 # You can still override it manually later if needed.
 ROVER_REPO=https://github.com/RoverRobotics/roverrobotics_ros2.git
+ROVER_REPO_LYRICAL=https://github.com/ssharma0704/shashank-roverrobotics_ros2.git   # the lyrical branch is developed here
 IMU_REPO=https://github.com/ssharma0704/bno055.git
 IMU_BRANCH=fix-startup-race   # flynneva/bno055 + startup retry; upstream PR flynneva/bno055#85
 RPLIDAR_REPO=https://github.com/Slamtec/rplidar_ros.git
@@ -150,11 +151,12 @@ fi
 case "$UBUNTU_VERSION" in
     22.04) SUGGESTED_ROS_DISTRO="humble" ;;
     24.04) SUGGESTED_ROS_DISTRO="jazzy" ;;
+    26.04) SUGGESTED_ROS_DISTRO="lyrical" ;;
     *)     SUGGESTED_ROS_DISTRO="" ;;
 esac
 
 INSTALLED_DISTROS=""
-for d in humble jazzy; do
+for d in humble jazzy lyrical; do
     [ -d "/opt/ros/$d" ] && INSTALLED_DISTROS="${INSTALLED_DISTROS:+$INSTALLED_DISTROS }$d"
 done
 echo "Detected Ubuntu ${UBUNTU_VERSION:-unknown}; ROS 2 installed: ${INSTALLED_DISTROS:-none}"
@@ -169,14 +171,14 @@ EARLY_BACK="Rover Robotics ROS 2 setup  |  Ubuntu ${UBUNTU_VERSION:-unknown}"
 if [ -n "$ARG_DISTRO" ]; then
     ROS_DISTRO="$ARG_DISTRO"
     case "$ROS_DISTRO" in
-        humble|jazzy) ;;
-        *) print_red "Unsupported ROS 2 distro '$ROS_DISTRO' (use humble or jazzy)"; exit 1 ;;
+        humble|jazzy|lyrical) ;;
+        *) print_red "Unsupported ROS 2 distro '$ROS_DISTRO' (use humble, jazzy or lyrical)"; exit 1 ;;
     esac
     [ -d "/opt/ros/$ROS_DISTRO" ] || offer_ros_install "$ROS_DISTRO"
 elif [ -z "$INSTALLED_DISTROS" ]; then
     if [ -z "$SUGGESTED_ROS_DISTRO" ]; then
         print_red "Ubuntu ${UBUNTU_VERSION:-unknown} is not supported."
-        echo "Use Ubuntu 22.04 (ROS 2 Humble) or Ubuntu 24.04 (ROS 2 Jazzy)."
+        echo "Use Ubuntu 22.04 (ROS 2 Humble), 24.04 (ROS 2 Jazzy) or 26.04 (ROS 2 Lyrical)."
         exit 1
     fi
     ROS_DISTRO="$SUGGESTED_ROS_DISTRO"
@@ -187,18 +189,24 @@ elif [[ " $INSTALLED_DISTROS " == *" $SUGGESTED_ROS_DISTRO "* ]]; then
     ROS_DISTRO="$SUGGESTED_ROS_DISTRO"
 elif [ "$EARLY_WT" = true ]; then
     ROS_DISTRO=$(whiptail --backtitle "$EARLY_BACK" --title "ROS 2" --menu \
-        "More than one ROS 2 is installed. Which should the rover use?" 14 64 2 \
+        "More than one ROS 2 is installed. Which should the rover use?" 15 64 3 \
         humble "ROS 2 Humble (Ubuntu 22.04)" jazzy "ROS 2 Jazzy (Ubuntu 24.04)" \
+        lyrical "ROS 2 Lyrical (Ubuntu 26.04)" \
         3>&1 1>&2 2>&3) || { echo "Cancelled. Nothing was changed."; exit 0; }
 else
     read -r -p "More than one ROS 2 is installed ($INSTALLED_DISTROS). Which should the rover use? " ROS_DISTRO
-    case "$ROS_DISTRO" in humble|jazzy) ;; *) print_red "Unknown distro '$ROS_DISTRO'"; exit 1 ;; esac
+    case "$ROS_DISTRO" in humble|jazzy|lyrical) ;; *) print_red "Unknown distro '$ROS_DISTRO'"; exit 1 ;; esac
 fi
 
 if [ -n "$SUGGESTED_ROS_DISTRO" ] && [ "$ROS_DISTRO" != "$SUGGESTED_ROS_DISTRO" ]; then
     print_yellow "Note: ROS 2 $ROS_DISTRO is not the usual release for Ubuntu $UBUNTU_VERSION ($SUGGESTED_ROS_DISTRO)."
 fi
 echo "Using ROS 2 $ROS_DISTRO; the driver uses its '$ROS_DISTRO' branch."
+if [ "$ROS_DISTRO" = lyrical ]; then
+    ROVER_REPO="$ROVER_REPO_LYRICAL"
+    print_yellow "ROS 2 Lyrical support is under development and has not been tested on a robot yet."
+fi
+set_driver_layout "$ROS_DISTRO"
 echo ""
 
 #########################################################################
@@ -445,7 +453,7 @@ elif [ "$rmw_choice" = zenoh ]; then
         print_green "Zenoh set in ~/.bashrc, /etc/environment and the services"
         print_green "rover-zenohd.service is the router every ROS node on this computer discovers through"
         print_yellow "The router listens on 127.0.0.1:7447 only, so another computer cannot see"
-        print_yellow "these topics; and a Humble computer cannot exchange messages with Zenoh on Jazzy."
+        print_yellow "these topics; and a Humble computer cannot exchange messages with Zenoh on ${ROS_DISTRO^}."
     else
         print_red "Could not install ros-$ROS_DISTRO-rmw-zenoh-cpp; falling back to Cyclone DDS"
         INSTALL_ERRORS="${INSTALL_ERRORS}  - Zenoh did not install\n"
@@ -509,6 +517,14 @@ if [ "$install_repo" = true ]; then
     echo ""
 fi
 
+# the lyrical branch before its driver package was split cannot be configured or started
+if [ "$ROS_DISTRO" = lyrical ] && [ -d "$ROVER_ROS2_DIR" ] && [ ! -d "$ROVER_ROS2_DIR/$BRINGUP_PKG" ]; then
+    print_red "$ROVER_ROS2_DIR has no $BRINGUP_PKG package, so it is"
+    print_red "not the current lyrical branch. Move it away and run this script again to download it:"
+    print_red "    mv $ROVER_ROS2_DIR ~/roverrobotics_ros2.old"
+    exit 1
+fi
+
 driver_rebuild=false
 [ -e "$BUILD_NEEDED" ] && driver_rebuild=true
 if [ -d "$ROVER_ROS2_DIR" ]; then
@@ -536,7 +552,7 @@ if [ -d "$ROVER_ROS2_DIR" ]; then
         restore_stock_configs
     fi
     # launch files and configs are copied into install/ by colcon: a changed file needs a build to take effect
-    if [ "$(driver_tree_sum)" != "$tree_before" ] || [ ! -d "$WORKSPACE_DIR/install/roverrobotics_driver" ]; then
+    if [ "$(driver_tree_sum)" != "$tree_before" ] || [ ! -d "$WORKSPACE_DIR/install/$BRINGUP_PKG" ]; then
         driver_rebuild=true
     fi
     echo ""
@@ -551,6 +567,7 @@ if [ "$install_imu" = true ]; then
         git -C "$WORKSPACE_DIR/src/bno055" remote set-url origin "$IMU_REPO"
     clone_or_update "$IMU_REPO" "$IMU_BRANCH" "$WORKSPACE_DIR/src/bno055"
     require_source bno055
+    patch_bno055_logger
 fi
 
 if [ "$install_s2" = true ]; then
@@ -560,6 +577,7 @@ if [ "$install_s2" = true ]; then
     print_italic "Cloning RPLIDAR_S2 packages into $WORKSPACE_DIR/src"
     clone_or_update "$RPLIDAR_REPO" "ros2" "$WORKSPACE_DIR/src/rplidar_ros"
     require_source rplidar_ros
+    patch_rplidar_cmake
 fi
 
 if [ "$install_jetpack" = true ]; then
@@ -713,9 +731,9 @@ fi
 # a boot service from an earlier run must start the robot chosen now; a launch file of the user's own stays
 # (mini_2wd and miti_65: robots of older installer versions)
 if [ "$install_service" != true ] && [ -f /usr/sbin/roverrobotics ] &&
-   ! grep -q "roverrobotics_driver ${device_type}_teleop.launch.py" /usr/sbin/roverrobotics; then
-    sudo sed -i -E "s/(roverrobotics_driver )(mini_2wd|mini|miti_65|miti|zero|pro|max|mega)_teleop\.launch\.py/\1${device_type}_teleop.launch.py/" /usr/sbin/roverrobotics
-    if grep -q "roverrobotics_driver ${device_type}_teleop.launch.py" /usr/sbin/roverrobotics; then
+   ! grep -q "$BRINGUP_PKG ${device_type}_teleop.launch.py" /usr/sbin/roverrobotics; then
+    sudo sed -i -E "s/($BRINGUP_PKG )(mini_2wd|mini|miti_65|miti|zero|pro|max|mega)_teleop\.launch\.py/\1${device_type}_teleop.launch.py/" /usr/sbin/roverrobotics
+    if grep -q "$BRINGUP_PKG ${device_type}_teleop.launch.py" /usr/sbin/roverrobotics; then
         sudo sed -i -E "s/^Description=Rover Robotics .* driver\$/Description=Rover Robotics $device_type driver/" /etc/systemd/system/roverrobotics.service 2>/dev/null
         sudo systemctl daemon-reload
         print_green "The driver service now starts the $device_type"
@@ -761,9 +779,9 @@ fi
 
 if [ "$install_gps" = true ]; then
     print_next_install "Installing rover-ublox.service"
-    if [ ! -f "$ROVER_ROS2_DIR/roverrobotics_driver/launch/gps.launch.py" ]; then
+    if [ ! -f "$ROVER_ROS2_DIR/$BRINGUP_PKG/launch/gps.launch.py" ]; then
         print_yellow "  gps.launch.py is not in $ROVER_ROS2_DIR; update the driver"
-        print_yellow "  repository (jazzy branch) or the GPS service cannot start."
+        print_yellow "  repository ($ROS_DISTRO branch) or the GPS service cannot start."
     fi
     create_gps_service > /dev/null 2>&1
     if [ -f /etc/systemd/system/rover-ublox.service ]; then
@@ -881,7 +899,7 @@ print_bold "----------"
 echo "  Open a new terminal (or: source $WORKSPACE_DIR/install/setup.bash)"
 echo ""
 echo "  Launch the driver manually:"
-echo "      ros2 launch roverrobotics_driver ${device_type}_teleop.launch.py"
+echo "      ros2 launch $BRINGUP_PKG ${device_type}_teleop.launch.py"
 echo ""
 echo "  This rover is configured for a ${gamepad^^} controller."
 if [ "$device_type" = "max" ]; then
@@ -925,7 +943,7 @@ echo ""
 fi
 if [ "$install_gps" = true ]; then
 echo "  GPS: switch it on with active: true under ublox_gps_node in"
-echo "  $ROVER_ROS2_DIR/roverrobotics_driver/config/accessories.yaml, then:"
+echo "  $ROVER_ROS2_DIR/$BRINGUP_PKG/config/accessories.yaml, then:"
 echo "      cd $WORKSPACE_DIR && colcon build && sudo systemctl restart rover-ublox"
 echo "      ros2 topic hz /fix                      # expect about 8 Hz"
 echo "      systemctl status rover-ublox            # 'skipped' while switched off is normal"

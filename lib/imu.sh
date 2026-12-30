@@ -21,7 +21,7 @@ create_bno055_reset() {
 # and every restart then re-flushes or re-enumerates its USB bridge on the way back up.
 create_bno055_service() {
     # shellcheck disable=SC2034  # read by the template through render_template
-    local accessories="$WORKSPACE_DIR/install/roverrobotics_driver/share/roverrobotics_driver/config/accessories.yaml"
+    local accessories="$WORKSPACE_DIR/install/$BRINGUP_PKG/share/$BRINGUP_PKG/config/accessories.yaml"
 
     render_template usr/local/sbin/rover-imu-active | sudo tee /usr/local/sbin/rover-imu-active >/dev/null
     sudo chmod +x /usr/local/sbin/rover-imu-active

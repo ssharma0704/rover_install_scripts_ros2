@@ -151,8 +151,8 @@ install_librealsense() {
     else
         print_italic "  Non-Jetson: installing prebuilt librealsense packages"
 
-        # The ROS 2 apt repo carries librealsense2 for humble and jazzy on
-        # amd64 and is already configured by tools/ros2_installation.sh, so try it
+        # The ROS 2 apt repo carries librealsense2 for humble, jazzy and lyrical
+        # on amd64 and is already configured by tools/ros2_installation.sh, so try it
         # first, so no extra keyring and no codename guessing.
         if sudo apt-get install -y "ros-$ROS_DISTRO-librealsense2" >/dev/null 2>&1; then
             print_green "  ros-$ROS_DISTRO-librealsense2 installed from the ROS repo"

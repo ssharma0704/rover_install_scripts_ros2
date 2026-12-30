@@ -2,9 +2,9 @@
 set -uo pipefail
 
 #########################################################################
-# Script Name   : ROS 2 Installer (Humble / Jazzy)                      #
-# Description   : Installs ROS 2 on Ubuntu Jammy (22.04) or Noble       #
-#                 (24.04). Idempotent, safe to re-run.                 #
+# Script Name   : ROS 2 Installer (Humble / Jazzy / Lyrical)            #
+# Description   : Installs ROS 2 on Ubuntu Jammy (22.04), Noble (24.04) #
+#                 or Resolute (26.04). Idempotent, safe to re-run.      #
 # Author        : Shashank Sharma                                       #
 # Email         : shashank@roverrobotics.com                            #
 #########################################################################
@@ -23,14 +23,14 @@ err() { printf "\033[1;31m%s\033[0m\n" "$*" >&2; }
 
 usage() {
   cat <<'EOF_USAGE'
-ROS 2 installer (Humble / Jazzy) for Ubuntu Jammy / Noble
+ROS 2 installer (Humble / Jazzy / Lyrical) for Ubuntu Jammy / Noble / Resolute
 
 Usage: ./tools/ros2_installation.sh [options]
 
 With no options the script prompts for the distro and package set.
 
 Options:
-  -d, --distro SEL     1 or "humble" | 2 or "jazzy"
+  -d, --distro SEL     1 or "humble" | 2 or "jazzy" | 3 or "lyrical"
   -p, --package SEL    1 or "desktop" | 2 or "base"
   -y, --yes            Non-interactive apt (DEBIAN_FRONTEND=noninteractive)
   -f, --force          Install even if the Ubuntu release does not match
@@ -56,7 +56,8 @@ map_distro() {
   case "$d" in
     1|"humble") echo "humble" ;;
     2|"jazzy")  echo "jazzy"  ;;
-    *) err "Invalid distro selection: '$1' (use 1=humble, 2=jazzy)"; exit 1 ;;
+    3|"lyrical") echo "lyrical" ;;
+    *) err "Invalid distro selection: '$1' (use 1=humble, 2=jazzy, 3=lyrical)"; exit 1 ;;
   esac
 }
 
@@ -235,6 +236,7 @@ if [[ -z "$DISTRO" ]]; then
   echo "Choose ROS 2 distro:"
   echo "  [1] Humble (Ubuntu 22.04 jammy)"
   echo "  [2] Jazzy  (Ubuntu 24.04 noble)"
+  echo "  [3] Lyrical (Ubuntu 26.04 resolute)"
   read -r DISTRO
 fi
 DISTRO="$(map_distro "$DISTRO")" || exit 1
@@ -251,6 +253,7 @@ INSTALL_PACKAGE="$(map_package "$PACKAGE")" || exit 1
 case "$DISTRO" in
   humble) REQUIRED_OS="jammy" ;;
   jazzy)  REQUIRED_OS="noble" ;;
+  lyrical) REQUIRED_OS="resolute" ;;
 esac
 
 if [[ "$UBUNTU_CODENAME" != "$REQUIRED_OS" && "$FORCE" != true ]]; then

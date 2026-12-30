@@ -32,7 +32,7 @@ create_startup_service() {
 }
 
 create_imu_service() {
-    if [ ! -f "$ROVER_ROS2_DIR/roverrobotics_driver/launch/imu.launch.py" ]; then
+    if [ ! -f "$ROVER_ROS2_DIR/$BRINGUP_PKG/launch/imu.launch.py" ]; then
         print_yellow "  imu.launch.py is not in $ROVER_ROS2_DIR; update the driver"
         print_yellow "  repository or rover-bno055.service cannot start."
     fi

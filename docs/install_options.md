@@ -2,6 +2,27 @@
 
 The details behind the choices `setup_rover.sh` offers. The short version is in the [README](../README.md#step-3-set-up-the-rover).
 
+## ROS 2 Lyrical (under development)
+
+On Ubuntu 26.04 the installer sets up ROS 2 Lyrical. No robot has run it yet, and it has only been tested
+on Intel/AMD x86. NVIDIA JetPack 6 and 7 are based on Ubuntu 22.04 and 24.04, so a Jetson uses Humble or Jazzy.
+
+The driver comes from the `lyrical` branch of
+[shashank-roverrobotics_ros2](https://github.com/ssharma0704/shashank-roverrobotics_ros2/tree/lyrical)
+(`ROVER_REPO_LYRICAL` at the top of `setup_rover.sh`). That branch splits the driver package, so these are
+in other places than the rest of this documentation says:
+
+| What | Humble and Jazzy | Lyrical |
+|---|---|---|
+| Start a robot | `ros2 launch roverrobotics_driver <robot>_teleop.launch.py` | `ros2 launch roverrobotics_bringup <robot>_teleop.launch.py` |
+| Robot settings | `roverrobotics_driver/config/<robot>_config.yaml` | `roverrobotics_bringup/config/robots/<robot>_config.yaml` |
+| Sensor switches | `roverrobotics_driver/config/accessories.yaml` | `roverrobotics_bringup/config/accessories.yaml` |
+| Controller button maps | `roverrobotics_driver/config/` | `roverrobotics_input_manager/config/` |
+| Robot models | `roverrobotics_description/urdf/miti.urdf` | `roverrobotics_description/urdf/miti/miti.urdf` |
+
+The IMU and RPLIDAR drivers do not work on Lyrical as they are published: it removed functions they use. The
+installer changes those calls in its copies in `~/rover_workspace/src` before it builds them.
+
 ## Gamepad button/axis mapping
 
 JetPack 6 (L4T R36.x) enumerates joystick axes and buttons differently from
@@ -60,7 +81,7 @@ it is added to the file.
 
 ## Zenoh (experimental)
 
-Zenoh is a third middleware, offered with `--rmw zenoh` on **Jazzy only**. It is
+Zenoh is a third middleware, offered with `--rmw zenoh` on **Jazzy and Lyrical**. It is
 **experimental here**: no robot in regular use runs it, and the notes below are the
 reasons to be careful with it rather than cautions for their own sake.
 
@@ -92,25 +113,26 @@ reasons to be careful with it rather than cautions for their own sake.
 - **One router per computer.** A second one cannot take port 7447 and exits, so do
   not start one by hand while the service is running.
 - Upstream publishes Humble binaries but states it does not test them, which is
-  why this installer offers Zenoh on Jazzy only.
+  why this installer does not offer Zenoh on Humble.
 
 Before putting Zenoh on a robot that reports to a cloud service, check that the
 cloud agent can speak it too: the agent is a separate program with its own ROS
 runtime, and if it only has Fast DDS then every check on the robot passes while
 the cloud sees nothing.
 
-## GPS (Jazzy only)
+## GPS (Jazzy and Lyrical)
 
 For a **u-blox ZED-F9P** receiver on USB, which appears as `/dev/ublox-gps`.
 The installer:
 
-- installs the driver package `ros-jazzy-ublox-gps` and holds its version, so an
+- installs the driver package `ros-<distro>-ublox-gps` and holds its version, so an
   `apt upgrade` cannot change how it reads the settings
 - creates `rover-ublox.service`, which runs the GPS separately from the driver: if
   the GPS drops out, the robot keeps driving
 
 The settings and the on/off switch are in the `ublox_gps_node` block of
-`roverrobotics_driver/config/accessories.yaml`, off by default. To switch it on, set
+`accessories.yaml` in the driver repository (`roverrobotics_driver/config/`, or
+`roverrobotics_bringup/config/` on Lyrical), off by default. To switch it on, set
 `active: true` there, then:
 
 ```bash
@@ -127,7 +149,7 @@ your robot's URDF in `roverrobotics_description/urdf/` (for example `miti.urdf`)
 `<xacro:include filename="$(find roverrobotics_description)/urdf/accessories/gps.urdf" />`
 next to the other sensors, set the antenna position in `accessories/gps.urdf`, then
 `colcon build` and `sudo systemctl restart roverrobotics`. See the GPS section of the
-driver README (jazzy branch) for the full steps.
+driver documentation for the full steps.
 
 What the service does for you:
 

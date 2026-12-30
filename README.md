@@ -7,6 +7,9 @@
   and sensors at boot.
 - Works on Ubuntu 22.04 with ROS 2 Humble and Ubuntu 24.04 with ROS 2 Jazzy, on Intel/AMD x86,
   Raspberry Pi and NVIDIA Jetson. The installer detects which and adapts.
+- ROS 2 Lyrical on Ubuntu 26.04 is **under development and has not been tested on a robot yet**. Its
+  driver branch has a different package layout; see
+  [ROS 2 Lyrical](docs/install_options.md#ros-2-lyrical-under-development).
 - For a real robot. To try the robots in simulation (Gazebo), use
   [Rover Land](https://github.com/RoverRobotics/rover_land) instead; it needs none of this.
 - To run the robot in a container instead, for example ROS 2 Jazzy on a JetPack 6 Jetson, use
@@ -57,7 +60,8 @@ lives. You do not need to read the rest of this page to get started.
 
 ### What you need
 
-- The robot's computer with Ubuntu 22.04 or 24.04, connected to the internet.
+- The robot's computer with Ubuntu 22.04 or 24.04 (26.04 for the Lyrical port, which is under
+  development), connected to the internet.
 - A user that can use `sudo` (it asks for your password once).
 - Time: from about 15 minutes to over an hour, depending on whether ROS 2 is already installed and
   whether the Intel RealSense camera is built from source (about 45 minutes more on a Jetson).
@@ -113,7 +117,7 @@ sudo systemctl restart roverrobotics
 | Folder or file | What it holds |
 | --- | --- |
 | `~/rover_workspace` | The robot software, built here |
-| `~/rover_workspace/src/roverrobotics_ros2/roverrobotics_driver/config/` | The robot's settings, and `accessories.yaml` with the sensor switches |
+| `~/rover_workspace/src/roverrobotics_ros2/roverrobotics_driver/config/` | The robot's settings, and `accessories.yaml` with the sensor switches (on Lyrical: [other folders](docs/install_options.md#ros-2-lyrical-under-development)) |
 | `~/rover_setup.log` | The full output of the last install |
 | `/etc/systemd/system/roverrobotics.service` | Starts the robot software at boot |
 | `~/.bashrc` | The lines that set up ROS 2 in every new terminal |
@@ -129,8 +133,8 @@ sudo systemctl restart roverrobotics
 
 | | |
 |---|---|
-| **Operating system** | Ubuntu 22.04 (Jammy) or Ubuntu 24.04 (Noble) |
-| **ROS 2** | Humble (on Jammy) or Jazzy (on Noble) |
+| **Operating system** | Ubuntu 22.04 (Jammy) or Ubuntu 24.04 (Noble); Ubuntu 26.04 (Resolute) under development |
+| **ROS 2** | Humble (on Jammy) or Jazzy (on Noble); Lyrical (on Resolute) under development |
 | **Hardware** | Intel/AMD x86, Raspberry Pi, or NVIDIA Jetson (AGX Orin / Orin Nano). The installer detects which and adapts. |
 | **Network** | Internet connection required |
 | **Privileges** | A user with `sudo`. Do **not** run the scripts with `sudo`; they call it themselves where needed. |
@@ -154,9 +158,10 @@ Optional: `setup_rover.sh` (Step 3) checks for ROS 2 and offers to install it.
 |---|---|---|
 | 22.04 | Humble | `humble` |
 | 24.04 | Jazzy | `jazzy` |
+| 26.04 | Lyrical (under development) | `lyrical` |
 
 If ROS 2 is already installed, the installer uses it and the matching driver
-branch. If both are installed, it uses the one that matches Ubuntu. If none is
+branch. If several are installed, it uses the one that matches Ubuntu. If none is
 installed, it offers to install the right one by running `tools/ros2_installation.sh`
 (desktop package set). Other Ubuntu releases are not supported.
 
@@ -167,14 +172,14 @@ set:
 ./tools/ros2_installation.sh
 ```
 
-You will be asked which distribution (Humble or Jazzy) and whether you want the
+You will be asked which distribution (Humble, Jazzy or Lyrical) and whether you want the
 **desktop** or **base** package set. Pick `base` for a headless robot computer;
 `desktop` adds RViz and the GUI tools.
 
 Non-interactive options:
 
 ```
--d, --distro SEL     1 or "humble" | 2 or "jazzy"
+-d, --distro SEL     1 or "humble" | 2 or "jazzy" | 3 or "lyrical"
 -p, --package SEL    1 or "desktop" | 2 or "base"
 -y, --yes            Non-interactive apt
 -f, --force          Install even if the Ubuntu release does not match
@@ -290,9 +295,9 @@ and watchdogs, and nothing it does not.
 | **Intel RealSense** | off | the librealsense SDK and ROS wrapper; see [Intel RealSense](docs/install_options.md#intel-realsense-optional) |
 | **Start the camera at boot** | off | `rover-realsense.service` with a boot delay and a USB reset, and `realsense-watchdog`, which restarts the camera if frames stop. Selects RealSense too |
 | **RPLIDAR S2** | off | the lidar driver |
-| **u-blox GPS** (Jazzy only) | off | the u-blox GPS driver and `rover-ublox.service`, with a data watchdog. The GPS stays off until you switch it on; see [GPS](docs/install_options.md#gps-jazzy-only) |
+| **u-blox GPS** (Jazzy and Lyrical) | off | the u-blox GPS driver and `rover-ublox.service`, with a data watchdog. The GPS stays off until you switch it on; see [GPS](docs/install_options.md#gps-jazzy-and-lyrical) |
 | **Udev rules** | on | stable `/dev` names for the ESCs, IMU, lidar and GPS |
-| **ROS 2 middleware** | Cyclone DDS on a Jetson, Fast DDS elsewhere | `cyclone`, `fastdds` or `zenoh`. Cyclone is set up so the robot keeps working when it loses the network; see [Cyclone DDS](docs/install_options.md#cyclone-dds-and-losing-the-network). It is the default on a Jetson, where Fast DDS has been seen to stop delivering messages shortly after start. Zenoh is **experimental** and offered on Jazzy only; see [Zenoh](docs/install_options.md#zenoh-experimental) |
+| **ROS 2 middleware** | Cyclone DDS on a Jetson, Fast DDS elsewhere | `cyclone`, `fastdds` or `zenoh`. Cyclone is set up so the robot keeps working when it loses the network; see [Cyclone DDS](docs/install_options.md#cyclone-dds-and-losing-the-network). It is the default on a Jetson, where Fast DDS has been seen to stop delivering messages shortly after start. Zenoh is **experimental** and offered on Jazzy and Lyrical; see [Zenoh](docs/install_options.md#zenoh-experimental) |
 
 The installer also asks for a **ROS_DOMAIN_ID**; see [ROS domain](docs/install_options.md#ros-domain).
 
@@ -309,7 +314,8 @@ reads rather than stay running and publish nothing when the sensor goes away.
 ### Turning sensors on
 
 Installing a sensor driver does not switch it on by itself: set `active: true`
-for that sensor in `roverrobotics_driver/config/accessories.yaml`, since a sensor
+for that sensor in `roverrobotics_driver/config/accessories.yaml` (on Lyrical
+`roverrobotics_bringup/config/accessories.yaml`), since a sensor
 is only started when its `active` flag is true. The IMU and the GPS each read that
 same file from their own launch file, `imu.launch.py` and `gps.launch.py`, run by
 their own service; the other sensors are started by `accessories.launch.py` with
@@ -374,7 +380,7 @@ candump rovercan
 If the interface is up but `candump` shows nothing, run the [CAN self-test](#can-self-test)
 rather than guessing.
 
-**Driver.** Launch it by hand (use your robot's name):
+**Driver.** Launch it by hand (use your robot's name; on Lyrical the package is `roverrobotics_bringup`):
 
 ```bash
 ros2 launch roverrobotics_driver miti_teleop.launch.py

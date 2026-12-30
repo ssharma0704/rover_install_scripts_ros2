@@ -14,7 +14,7 @@ ticked by default. See [CAN interface naming](#can-interface-naming) below.
 -r, --robot TYPE     mini | miti | zero | pro | max | mega
 -w, --max-wheel IN   MAX wheel size in inches: 13 | 15
 -g, --gamepad PAD    ps4 | ps5
--d, --distro NAME    ROS 2 distro (humble, jazzy)
+-d, --distro NAME    ROS 2 distro (humble, jazzy, lyrical)
     --with-service   Start the driver at boot
     --with-can       Set up the USB-CAN adapter (CAN robots; default yes)
     --no-can         Skip the CAN setup
@@ -24,13 +24,13 @@ ticked by default. See [CAN interface naming](#can-interface-naming) below.
     --no-realsense   Skip RealSense without being asked
     --with-rs-service  Start the camera at boot, with watchdog (implies --with-realsense)
     --rmw NAME       ROS 2 middleware: cyclone (default on a Jetson), fastdds
-                     or zenoh (experimental, Jazzy only). --with-cyclone,
+                     or zenoh (experimental, not on Humble). --with-cyclone,
                      --no-cyclone (or --with-fastdds) and --with-zenoh are kept
                      as aliases
     --with-cyclone   Use Cyclone DDS, set up so the robot
                      keeps working when it loses the network
     --domain-id N    ROS_DOMAIN_ID 0-101 (default: keep the one in ~/.bashrc)
-    --with-gps       u-blox GPS driver and service (Jazzy only)
+    --with-gps       u-blox GPS driver and service (Jazzy and Lyrical)
     --with-jetpack   Jetson + RealSense: install JetPack and CUDA if CUDA is missing
     --no-jetpack     Never install JetPack/CUDA
     --no-udev        Skip the udev rules

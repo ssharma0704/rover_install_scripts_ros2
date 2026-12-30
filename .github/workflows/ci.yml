@@ -1,5 +1,5 @@
 # Check every install script before it reaches main: syntax (bash -n) and ShellCheck, then a
-# real unattended install in clean ROS 2 Humble and Jazzy containers (tests/install_test.sh).
+# real unattended install in clean ROS 2 Humble, Jazzy and Lyrical containers (tests/install_test.sh).
 name: CI
 
 on:
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distro: [humble, jazzy]
+        distro: [humble, jazzy, lyrical]
     container: ros:${{ matrix.distro }}-ros-base
     steps:
       - uses: actions/checkout@v4
